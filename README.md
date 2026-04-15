@@ -1,36 +1,136 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Second Brain AI – Personal Knowledge Base (RAG System)
 
-## Getting Started
+## Overview
 
-First, run the development server:
+Second Brain AI is a backend-focused Generative AI system designed to enable semantic querying over personal documents. It leverages Retrieval-Augmented Generation (RAG) to deliver context-aware, source-grounded responses.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Unlike traditional keyword-based search systems, this project emphasizes semantic understanding and contextual reasoning, allowing users to interact with their data more effectively.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Core Features
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Document Ingestion
 
-## Learn More
+* Supports ingestion of PDF and text-based documents
+* Performs text extraction and preprocessing
+* Implements semantic chunking to optimize retrieval performance
 
-To learn more about Next.js, take a look at the following resources:
+### Contextual Querying (RAG)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+* Converts user queries into embeddings
+* Retrieves relevant document chunks using vector similarity
+* Generates responses using LLMs with injected contextual data
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Source Attribution
 
-## Deploy on Vercel
+* Provides traceable references to source documents
+* Improves transparency and reliability of generated responses
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Conversational Memory
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+* Maintains short-term context across interactions
+* Enables follow-up queries with improved coherence
+
+---
+
+## Architecture
+
+The system follows a modular, backend-oriented design:
+
+### Ingestion Pipeline
+
+* Document parsing
+* Text chunking
+* Embedding generation
+* Vector storage
+
+### Retrieval Pipeline
+
+* Query embedding
+* Similarity search
+* Context selection
+
+### LLM Layer
+
+* Prompt construction using retrieved context
+* Response generation with grounding
+
+---
+
+## Tech Stack
+
+* Frontend: Next.js (minimal interface)
+* Backend: Node.js (via Next.js API routes)
+* Language: TypeScript
+* GenAI Framework: LangChain
+* Vector Store:  Pinecone
+* LLM Provider: Gemini APIs
+
+---
+
+## System Workflow
+
+1. Documents are uploaded and parsed
+2. Extracted text is segmented into semantic chunks
+3. Each chunk is converted into vector embeddings
+4. Embeddings are stored in a vector database
+5. User queries are embedded and matched against stored vectors
+6. Relevant context is retrieved
+7. The LLM generates a response grounded in retrieved context, along with citations
+
+---
+
+## Key Engineering Decisions
+
+### Chunking Strategy
+
+Optimized chunk size and overlap to balance contextual completeness and retrieval precision
+
+### Retrieval-Augmented Generation
+
+Selected over fine-tuning to enable dynamic knowledge updates and scalability
+
+### Modular Design
+
+Clear separation between ingestion, retrieval, and generation layers to improve maintainability and extensibility
+
+### Backend-Centric Approach
+
+Minimized frontend complexity to focus on system design, data pipelines, and GenAI integration
+
+---
+
+## Future Enhancements
+
+* Re-ranking mechanisms for improved retrieval accuracy
+* Streaming responses for better user experience
+* Persistent long-term memory
+* Multi-document reasoning capabilities
+* Hybrid search combining semantic and keyword-based retrieval
+
+---
+
+## Key Learnings
+
+* Practical implementation of RAG-based systems
+* Trade-offs in chunking strategies and retrieval performance
+* Prompt engineering for grounded and reliable responses
+* Techniques for mitigating LLM hallucinations
+
+---
+
+## Project Significance
+
+This project demonstrates the application of Generative AI in building production-oriented systems, with emphasis on:
+
+* Backend system design
+* Data processing pipelines
+* Context-aware reasoning
+* Scalable GenAI architecture
+
+---
+
+## Resume Summary
+
+Built a backend-focused “Second Brain” system using Retrieval-Augmented Generation (RAG) to enable semantic querying over personal documents, incorporating conversational memory and source-grounded responses.
