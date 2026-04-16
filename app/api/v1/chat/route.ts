@@ -1,10 +1,6 @@
+import { chatController } from "@/lib/controllers";
 import type { NextRequest } from "next/server";
 
-export async function GET(request: NextRequest) {
-  const query = Object.fromEntries(request.nextUrl.searchParams.entries());
-
-  return Response.json({
-    message: "Good request",
-    queries: query,
-  });
+export async function POST(request: NextRequest) {
+  return chatController(request);
 }
