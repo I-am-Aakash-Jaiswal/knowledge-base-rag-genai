@@ -10,35 +10,17 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Message, UploadedDoc } from "@/types/ui/chat.type";
+import { ChatBodyType, ChatResponseType } from "@/types/api/chat.type";
+import { ApiResponse } from "@/types/api.wrapper.type";
 
-type Message = {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-};
-
-type UploadedDoc = {
-  id: string;
-  name: string;
-  sizeLabel: string;
-};
 
 const initialMessages: Message[] = [
   {
     id: "m1",
-    role: "user",
-    content: "Hello, good morning.",
-  },
-  {
-    id: "m2",
     role: "assistant",
     content:
-      "Good morning. I am ready to help with your knowledge base queries.",
-  },
-  {
-    id: "m3",
-    role: "user",
-    content: "Can you summarize my notes on vector databases?",
+      "Hello how can I help you today!",
   },
 ];
 
@@ -55,11 +37,6 @@ async function mockUpload(file: File): Promise<UploadedDoc> {
 
 async function mockKnowledgeBaseSubmit(): Promise<void> {
   await sleep(2000);
-}
-
-async function mockAgentReply(prompt: string): Promise<string> {
-  await sleep(500);
-  return `Mock reply for "${prompt}". Wire your RAG API here when backend is ready.`;
 }
 
 export default function ChatPage() {
@@ -125,17 +102,34 @@ export default function ChatPage() {
       content: trimmedPrompt,
     };
 
+    const messageHistory = messages;
     setMessages((prev) => [...prev, userMessage]);
 
     try {
-      console.log("Sending message:", trimmedPrompt);
-      const reply = await mockAgentReply(trimmedPrompt);
-      const assistantMessage: Message = {
-        id: `${Date.now()}-a`,
-        role: "assistant",
-        content: reply,
-      };
-      setMessages((prev) => [...prev, assistantMessage]);
+
+      const body: ChatBodyType = {
+        currentMessage: trimmedPrompt,
+        messageHistory: messageHistory
+      }
+
+      const reply = await fetch('/api/v1/chat', {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body)
+      });
+
+      const response: ApiResponse<ChatResponseType> = await reply.json();
+
+      if (response.data?.agentMessage) {
+        const assistantMessage: Message = {
+          id: `${Date.now()}-a`,
+          role: "assistant",
+          content: response.data?.agentMessage,
+        };
+        setMessages((prev) => [...prev, assistantMessage]);
+      }
     } finally {
       setIsSending(false);
     }
@@ -185,11 +179,10 @@ export default function ChatPage() {
                 documents.map((doc) => (
                   <div
                     key={doc.id}
-                    className={`rounded-md border p-3 ${
-                      isKnowledgeBaseSubmitted
-                        ? "border-cyan-900/70 bg-slate-900/40 opacity-60"
-                        : "border-slate-800 bg-slate-900/80"
-                    }`}
+                    className={`rounded-md border p-3 ${isKnowledgeBaseSubmitted
+                      ? "border-cyan-900/70 bg-slate-900/40 opacity-60"
+                      : "border-slate-800 bg-slate-900/80"
+                      }`}
                   >
                     <p className="truncate text-sm font-medium text-slate-200">{doc.name}</p>
                     <p className="mt-1 text-xs text-slate-400">
@@ -242,11 +235,10 @@ export default function ChatPage() {
                 return (
                   <div
                     key={message.id}
-                    className={`max-w-[90%] rounded-2xl px-4 py-3 text-sm leading-6 ${
-                      isUser
-                        ? "ml-auto bg-cyan-500 text-slate-950"
-                        : "mr-auto border border-slate-800 bg-slate-900 text-slate-100"
-                    }`}
+                    className={`max-w-[90%] rounded-2xl px-4 py-3 text-sm leading-6 ${isUser
+                      ? "ml-auto bg-cyan-500 text-slate-950"
+                      : "mr-auto border border-slate-800 bg-slate-900 text-slate-100"
+                      }`}
                   >
                     {message.content}
                   </div>
