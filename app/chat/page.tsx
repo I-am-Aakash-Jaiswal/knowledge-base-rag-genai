@@ -13,6 +13,11 @@ import { Input } from "@/components/ui/input";
 import { Message, UploadedDoc } from "@/types/ui/chat.type";
 import { ChatBodyType, ChatResponseType } from "@/types/api/chat.type";
 import { ApiResponse } from "@/types/api.wrapper.type";
+import {
+  isAllowedKnowledgeBaseFileName,
+  KB_FILE_INPUT_ACCEPT,
+} from "@/lib/config/knowledgeBaseFiles";
+import { SubmitFilesResponseType } from "@/types/api/submit-files.type";
 
 
 const initialMessages: Message[] = [
@@ -24,19 +29,21 @@ const initialMessages: Message[] = [
   },
 ];
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+function getClientId(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    "randomUUID" in crypto &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
 
-async function mockUpload(file: File): Promise<UploadedDoc> {
-  await sleep(500);
-  return {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    name: file.name,
-    sizeLabel: `${Math.max(1, Math.round(file.size / 1024))} KB`,
-  };
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-async function mockKnowledgeBaseSubmit(): Promise<void> {
-  await sleep(2000);
+function toKbSizeLabel(bytes: number): string {
+  const kb = Math.max(1, Math.round(bytes / 1024));
+  return `${kb} KB`;
 }
 
 export default function ChatPage() {
@@ -44,7 +51,6 @@ export default function ChatPage() {
   const [documents, setDocuments] = useState<UploadedDoc[]>([]);
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [prompt, setPrompt] = useState("");
-  const [isUploading, setIsUploading] = useState(false);
   const [isSubmittingKnowledgeBase, setIsSubmittingKnowledgeBase] = useState(false);
   const [isKnowledgeBaseSubmitted, setIsKnowledgeBaseSubmitted] = useState(false);
   const [isSending, setIsSending] = useState(false);
@@ -53,15 +59,28 @@ export default function ChatPage() {
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    if (!file || isUploading || isKnowledgeBaseSubmitted) return;
 
-    setIsUploading(true);
+    console.log("selected file is: ",file)
+    if (!file || isKnowledgeBaseSubmitted) return;
+
+    if (!isAllowedKnowledgeBaseFileName(file.name)) {
+      console.warn("Blocked upload (unsupported file type):", file.name);
+      event.target.value = "";
+      return;
+    }
+
     try {
-      console.log("Uploading file:", file.name);
-      const uploaded = await mockUpload(file);
-      setDocuments((prev) => [uploaded, ...prev]);
+      const uploaded: UploadedDoc = {
+        id: getClientId(),
+        name: file.name,
+        sizeBytes: file.size,
+        sizeLabel: toKbSizeLabel(file.size),
+        mimeType: file.type || undefined,
+        file,
+      };
+      // Single-file knowledge base for now.
+      setDocuments([uploaded]);
     } finally {
-      setIsUploading(false);
       event.target.value = "";
     }
   }
@@ -71,8 +90,35 @@ export default function ChatPage() {
 
     setIsSubmittingKnowledgeBase(true);
     try {
-      console.log("Submitting files to knowledge base:", documents.map((doc) => doc.name));
-      await mockKnowledgeBaseSubmit();
+      const docToUpload = documents[0];
+      const file = docToUpload?.file;
+      if (!file) {
+        console.warn("No file found on selected document");
+        return;
+      }
+
+      const formData = new FormData();
+      formData.set("file", file, file.name);
+
+      const response = await fetch('/api/v1/submit-files', {
+        method: "POST",
+        body: formData,
+      });
+
+      const payload: ApiResponse<SubmitFilesResponseType> | null = await response
+        .json()
+        .catch(() => null);
+
+      if (!response.ok || !payload?.success || !payload.data) {
+        console.error("Knowledge base submit failed", {
+          status: response.status,
+          payload,
+        });
+        return;
+      }
+
+      // Keep the local File in state (useful later for client-side previews).
+      setDocuments([{ ...payload.data, file }]);
       setIsKnowledgeBaseSubmitted(true);
       console.log("Knowledge base submit successful");
     } finally {
@@ -151,21 +197,22 @@ export default function ChatPage() {
               id="kb-file-upload"
               type="file"
               className="hidden"
+              accept={KB_FILE_INPUT_ACCEPT}
               onChange={handleFileChange}
-              disabled={isUploading}
+              disabled={isKnowledgeBaseSubmitted || documents.length > 0}
             />
             <Button
               type="button"
               variant="secondary"
               className="w-full"
-              disabled={isUploading || isKnowledgeBaseSubmitted}
+              disabled={isKnowledgeBaseSubmitted || documents.length > 0}
               onClick={() => fileInputRef.current?.click()}
             >
               <span>
-                {isUploading
-                  ? "Uploading..."
-                  : isKnowledgeBaseSubmitted
-                    ? "Knowledge Base Locked"
+                {isKnowledgeBaseSubmitted
+                  ? "Knowledge Base Locked"
+                  : documents.length > 0
+                    ? "Document Selected"
                     : "+ Add Document"}
               </span>
             </Button>
