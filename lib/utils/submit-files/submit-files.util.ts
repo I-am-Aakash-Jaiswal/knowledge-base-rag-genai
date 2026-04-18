@@ -9,7 +9,6 @@ export type FileLike = {
   name: string;
   size: number;
   type?: string;
-  arrayBuffer: () => Promise<ArrayBuffer>;
 };
 
 export function isFileLike(value: unknown): value is FileLike {
@@ -17,8 +16,7 @@ export function isFileLike(value: unknown): value is FileLike {
   const candidate = value as Partial<FileLike>;
   return (
     typeof candidate.name === "string" &&
-    typeof candidate.size === "number" &&
-    typeof candidate.arrayBuffer === "function"
+    typeof candidate.size === "number"
   );
 }
 
@@ -46,10 +44,6 @@ function getRandomId(): string {
 }
 
 function byteLengthUtf8(text: string): number {
-  if (typeof Buffer !== "undefined") {
-    return Buffer.byteLength(text, "utf8");
-  }
-
   return new TextEncoder().encode(text).byteLength;
 }
 
@@ -107,6 +101,25 @@ export function validateKnowledgeBaseFile(file: unknown): { name: string } {
   return { name };
 }
 
+export function extractFileSize(file: unknown): number {
+  return getSizeBytes(file);
+}
+
+export function extractFileType(file: unknown): string | undefined {
+  if (isFileLike(file) && typeof file.type === "string" && file.type.trim()) {
+    return file.type;
+  }
+
+  if (file && typeof file === "object") {
+    const maybeType = (file as { type?: unknown }).type;
+    if (typeof maybeType === "string" && maybeType.trim()) {
+      return maybeType;
+    }
+  }
+
+  return undefined;
+}
+
 export function toUploadedDoc(file: unknown): UploadedDoc {
   const name = extractFileName(file) ?? "uploaded-file";
   const sizeBytes = getSizeBytes(file);
@@ -116,5 +129,6 @@ export function toUploadedDoc(file: unknown): UploadedDoc {
     name,
     sizeLabel: toKbLabel(sizeBytes),
     sizeBytes,
+    mimeType: extractFileType(file),
   };
 }
