@@ -1,10 +1,7 @@
 import type { IngestionDoc } from "@/modules/ingestion/ingestion.type";
 
 import { firestore } from "@/lib/config/firebase/firebase";
-import {
-  FIREBASE_COLLECTIONS,
-  MOCK_INGESTION_STAGE_DELAYS_MS,
-} from "@/lib/config/firebase/constants";
+import { FIREBASE_COLLECTIONS } from "@/lib/config/firebase/constants";
 import {
   extractFileName,
   extractFileSize,
@@ -19,6 +16,7 @@ import type { JobStatus, JobStep } from "@/modules/ingestion/ingestion.type";
 const knowledgeBaseCollection = firestore.collection(
   FIREBASE_COLLECTIONS.KNOWLEDGE_BASE_JOBS
 );
+const MOCK_DELAY_MS = 5000;
 
 const CHUNKING_PROCESSING_STATUS: JobStatus = "CHUNKING_PROCESSING";
 const CHUNKING_SUCCESS_STATUS: JobStatus = "CHUNKING_SUCCESS";
@@ -155,59 +153,71 @@ async function updateKnowledgeBaseJob(
   await knowledgeBaseCollection.doc(uploadId).update(patch);
 }
 
+async function chunkDB(uploadId: string): Promise<void> {
+  await updateKnowledgeBaseJob(uploadId, {
+    status: CHUNKING_PROCESSING_STATUS,
+    currentStep: "CHUNKING",
+    progress: 35,
+    updatedAt: new Date(),
+  });
+
+  await sleep(MOCK_DELAY_MS);
+
+  await updateKnowledgeBaseJob(uploadId, {
+    status: CHUNKING_SUCCESS_STATUS,
+    currentStep: "CHUNKING",
+    progress: 40,
+    updatedAt: new Date(),
+  });
+}
+
+async function embedDB(uploadId: string): Promise<void> {
+  await updateKnowledgeBaseJob(uploadId, {
+    status: EMBEDDING_PROCESSING_STATUS,
+    currentStep: "EMBEDDING",
+    progress: 60,
+    updatedAt: new Date(),
+  });
+
+  await sleep(MOCK_DELAY_MS);
+
+  await updateKnowledgeBaseJob(uploadId, {
+    status: EMBEDDING_SUCCESS_STATUS,
+    currentStep: "EMBEDDING",
+    progress: 75,
+    updatedAt: new Date(),
+  });
+}
+
+async function vectorStoreDB(uploadId: string): Promise<void> {
+  await updateKnowledgeBaseJob(uploadId, {
+    status: VECTOR_STORE_PROCESSING_STATUS,
+    currentStep: "VECTOR_STORE",
+    progress: 90,
+    updatedAt: new Date(),
+  });
+
+  await sleep(MOCK_DELAY_MS);
+
+  // TODO: write embedded vectors into the vector store here.
+  await updateKnowledgeBaseJob(uploadId, {
+    status: VECTOR_STORE_SUCCESS_STATUS,
+    currentStep: "VECTOR_STORE",
+    progress: 100,
+    updatedAt: new Date(),
+  });
+}
+
 async function runMockKnowledgeBaseWorkflow(uploadId: string): Promise<void> {
   try {
     // TODO: read the uploaded document contents here and perform the initial split into text units.
-    await sleep(MOCK_INGESTION_STAGE_DELAYS_MS.CHUNKING);
-    await updateKnowledgeBaseJob(uploadId, {
-      status: CHUNKING_PROCESSING_STATUS,
-      currentStep: "CHUNKING",
-      progress: 35,
-      updatedAt: new Date(),
-    });
-
-    // TODO: replace this mock with the real chunking logic for the split document sections.
-    await sleep(MOCK_INGESTION_STAGE_DELAYS_MS.CHUNKING);
-    await updateKnowledgeBaseJob(uploadId, {
-      status: CHUNKING_SUCCESS_STATUS,
-      currentStep: "CHUNKING",
-      progress: 40,
-      updatedAt: new Date(),
-    });
+    await chunkDB(uploadId);
 
     // TODO: generate embeddings for each chunk before persisting them anywhere.
-    await updateKnowledgeBaseJob(uploadId, {
-      status: EMBEDDING_PROCESSING_STATUS,
-      currentStep: "EMBEDDING",
-      progress: 60,
-      updatedAt: new Date(),
-    });
-
-    // TODO: replace this mock embedding delay with the real embedding/vector preparation step.
-    await sleep(MOCK_INGESTION_STAGE_DELAYS_MS.EMBEDDING);
-    await updateKnowledgeBaseJob(uploadId, {
-      status: EMBEDDING_SUCCESS_STATUS,
-      currentStep: "EMBEDDING",
-      progress: 75,
-      updatedAt: new Date(),
-    });
-
-    // TODO: write the embedded vectors into the vector store here.
-    await updateKnowledgeBaseJob(uploadId, {
-      status: VECTOR_STORE_PROCESSING_STATUS,
-      currentStep: "VECTOR_STORE",
-      progress: 90,
-      updatedAt: new Date(),
-    });
+    await embedDB(uploadId);
 
     // TODO: replace this mock vector-store delay with the real persistence step.
-    await sleep(MOCK_INGESTION_STAGE_DELAYS_MS.VECTOR_STORE);
-    await updateKnowledgeBaseJob(uploadId, {
-      status: VECTOR_STORE_SUCCESS_STATUS,
-      currentStep: "VECTOR_STORE",
-      progress: 100,
-      updatedAt: new Date(),
-    });
+    await vectorStoreDB(uploadId);
   } catch (error) {
     await updateKnowledgeBaseJob(uploadId, {
       status: "FAILED",
