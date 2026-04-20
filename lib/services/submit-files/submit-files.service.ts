@@ -12,6 +12,8 @@ import {
 } from "@/lib/utils/submit-files/submit-files.util";
 
 import type { JobStatus, JobStep } from "@/modules/ingestion/ingestion.type";
+import mammoth from "mammoth";
+import * as XLSX from "xlsx";
 
 const knowledgeBaseCollection = firestore.collection(
   FIREBASE_COLLECTIONS.KNOWLEDGE_BASE_JOBS
@@ -29,6 +31,16 @@ type FirestoreTimestampLike = {
   toDate: () => Date;
 };
 
+type ChunkRecord = {
+  id: string;
+  text: string;
+  metadata: Record<string, unknown>;
+};
+
+type EmbeddedChunkRecord = ChunkRecord & {
+  embedding: number[];
+};
+
 type FirestoreJobRecord = Omit<IngestionDoc, "createdAt" | "updatedAt"> & {
   createdAt: Date;
   updatedAt: Date;
@@ -38,6 +50,10 @@ type KnowledgeBaseJobPatch = Partial<
   Pick<IngestionDoc, "status" | "currentStep" | "progress" | "error">
 > & {
   updatedAt: Date;
+};
+
+type PdfTextItem = {
+  str?: string;
 };
 
 function getRandomId(): string {
@@ -86,6 +102,146 @@ function toJobStepProgress(step: JobStep, isFinal = false): number {
   }
 }
 
+function getFileExtension(fileName: string): string {
+  const lastDotIndex = fileName.lastIndexOf(".");
+  return lastDotIndex >= 0 ? fileName.slice(lastDotIndex).toLowerCase() : "";
+}
+
+async function fileToBuffer(file: unknown): Promise<Buffer | null> {
+  if (typeof file === "string") {
+    return Buffer.from(file, "utf8");
+  }
+
+  if (!file || typeof file !== "object") {
+    return null;
+  }
+
+  const maybeContent = (file as { content?: unknown }).content;
+  if (typeof maybeContent === "string") {
+    return Buffer.from(maybeContent, "utf8");
+  }
+
+  const maybeArrayBuffer = (file as { arrayBuffer?: unknown }).arrayBuffer;
+  if (typeof maybeArrayBuffer === "function") {
+    try {
+      const arrayBuffer = await (maybeArrayBuffer as () => Promise<ArrayBuffer>).call(
+        file
+      );
+      return Buffer.from(arrayBuffer);
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
+async function extractDocxText(buffer: Buffer): Promise<string> {
+  const result = await mammoth.extractRawText({ buffer });
+  return result.value ?? "";
+}
+
+async function extractPdfText(buffer: Buffer): Promise<string> {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const pdfDocument = await pdfjs.getDocument({ data: new Uint8Array(buffer) })
+    .promise;
+
+  try {
+    const pageTexts = await Promise.all(
+      Array.from({ length: pdfDocument.numPages }, async (_, index) => {
+        const page = await pdfDocument.getPage(index + 1);
+        const textContent = await page.getTextContent();
+        return textContent.items
+          .map((item) => (item as PdfTextItem).str ?? "")
+          .join(" ")
+          .replace(/\s+/g, " ")
+          .trim();
+      })
+    );
+
+    return pageTexts.filter(Boolean).join("\n\n");
+  } finally {
+    await pdfDocument.destroy();
+  }
+}
+
+async function extractXlsxText(buffer: Buffer): Promise<string> {
+  const workbook = XLSX.read(buffer, { type: "buffer" });
+  const sheets = workbook.SheetNames.map((sheetName) => {
+    const sheet = workbook.Sheets[sheetName];
+    const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+      header: 1,
+      blankrows: false,
+      raw: false,
+    });
+    const body = rows
+      .map((row) =>
+        row
+          .map((cell) => (cell == null ? "" : String(cell).trim()))
+          .filter(Boolean)
+          .join("\t")
+      )
+      .filter(Boolean)
+      .join("\n");
+
+    return body ? `${sheetName}\n${body}` : sheetName;
+  });
+
+  return sheets.filter(Boolean).join("\n\n");
+}
+
+async function extractFileText(file: unknown): Promise<string> {
+  if (typeof file === "string") {
+    return file;
+  }
+
+  if (!file || typeof file !== "object") {
+    return "";
+  }
+
+  const maybeContent = (file as { content?: unknown }).content;
+  if (typeof maybeContent === "string") {
+    return maybeContent;
+  }
+
+  const fileName = extractFileName(file) ?? "";
+  const fileType = extractFileType(file) ?? "";
+  const extension = getFileExtension(fileName);
+  const buffer = await fileToBuffer(file);
+
+  if (!buffer) {
+    return "";
+  }
+
+  if (fileType === "application/pdf" || extension === ".pdf") {
+    return extractPdfText(buffer);
+  }
+
+  if (
+    fileType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+    extension === ".docx"
+  ) {
+    return extractDocxText(buffer);
+  }
+
+  if (
+    fileType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
+    extension === ".xlsx"
+  ) {
+    return extractXlsxText(buffer);
+  }
+
+  if (fileType.startsWith("text/") || extension === ".txt" || extension === ".md") {
+    return buffer.toString("utf8");
+  }
+
+  throw new SubmitFilesValidationError("Unsupported file type for text extraction", {
+    fileName,
+    mimeType: fileType || null,
+    supportedExtensions: [".pdf", ".docx", ".xlsx", ".txt", ".md"],
+  });
+}
+
 function buildInitialJob(file: unknown, uploadId: string): FirestoreJobRecord {
   const fileName = extractFileName(file) ?? "uploaded-file";
   const fileSize = extractFileSize(file);
@@ -124,20 +280,20 @@ function normalizeJobDocument(
     meta: {
       fileName:
         typeof data.meta === "object" &&
-        data.meta !== null &&
-        typeof (data.meta as { fileName?: unknown }).fileName === "string"
+          data.meta !== null &&
+          typeof (data.meta as { fileName?: unknown }).fileName === "string"
           ? ((data.meta as { fileName: string }).fileName as string)
           : "uploaded-file",
       fileSize:
         typeof data.meta === "object" &&
-        data.meta !== null &&
-        typeof (data.meta as { fileSize?: unknown }).fileSize === "number"
+          data.meta !== null &&
+          typeof (data.meta as { fileSize?: unknown }).fileSize === "number"
           ? ((data.meta as { fileSize: number }).fileSize as number)
           : 0,
       mimeType:
         typeof data.meta === "object" &&
-        data.meta !== null &&
-        typeof (data.meta as { mimeType?: unknown }).mimeType === "string"
+          data.meta !== null &&
+          typeof (data.meta as { mimeType?: unknown }).mimeType === "string"
           ? ((data.meta as { mimeType: string }).mimeType as string)
           : "application/octet-stream",
     },
@@ -153,7 +309,70 @@ async function updateKnowledgeBaseJob(
   await knowledgeBaseCollection.doc(uploadId).update(patch);
 }
 
-async function chunkDB(uploadId: string): Promise<void> {
+function splitTextIntoChunks(text: string, maxChars = 1200): string[] {
+  const normalizedText = text
+    .replace(/\r\n/g, "\n")
+    .replace(/\u00A0/g, " ")
+    .trim();
+
+  if (!normalizedText) {
+    return [];
+  }
+
+  const paragraphs = normalizedText.split(/\n{2,}/);
+  const chunks: string[] = [];
+  let currentChunk = "";
+
+  const pushCurrentChunk = (): void => {
+    const trimmedChunk = currentChunk.trim();
+    if (trimmedChunk) {
+      chunks.push(trimmedChunk);
+    }
+    currentChunk = "";
+  };
+
+  const appendSegment = (segment: string): void => {
+    const trimmedSegment = segment.trim();
+    if (!trimmedSegment) {
+      return;
+    }
+
+    const candidateChunk = currentChunk
+      ? `${currentChunk}\n\n${trimmedSegment}`
+      : trimmedSegment;
+
+    if (candidateChunk.length <= maxChars) {
+      currentChunk = candidateChunk;
+      return;
+    }
+
+    if (trimmedSegment.length > maxChars) {
+      pushCurrentChunk();
+
+      for (let index = 0; index < trimmedSegment.length; index += maxChars) {
+        chunks.push(trimmedSegment.slice(index, index + maxChars).trim());
+      }
+
+      return;
+    }
+
+    pushCurrentChunk();
+    currentChunk = trimmedSegment;
+  };
+
+  for (const paragraph of paragraphs) {
+    appendSegment(paragraph);
+  }
+
+  pushCurrentChunk();
+
+  return chunks;
+}
+
+async function chunkDB(
+  uploadId: string,
+  file: unknown = null
+): Promise<ChunkRecord[]> {
   await updateKnowledgeBaseJob(uploadId, {
     status: CHUNKING_PROCESSING_STATUS,
     currentStep: "CHUNKING",
@@ -161,7 +380,11 @@ async function chunkDB(uploadId: string): Promise<void> {
     updatedAt: new Date(),
   });
 
-  await sleep(MOCK_DELAY_MS);
+  const fileName = extractFileName(file) ?? "uploaded-file";
+  const fileSize = extractFileSize(file);
+  const mimeType = extractFileType(file) ?? "application/octet-stream";
+  const fileText = await extractFileText(file);
+  const chunkTexts = splitTextIntoChunks(fileText);
 
   await updateKnowledgeBaseJob(uploadId, {
     status: CHUNKING_SUCCESS_STATUS,
@@ -169,9 +392,26 @@ async function chunkDB(uploadId: string): Promise<void> {
     progress: 40,
     updatedAt: new Date(),
   });
+
+  return chunkTexts.map((text, index) => ({
+    id: `${uploadId}-chunk-${index + 1}`,
+    text,
+    metadata: {
+      uploadId,
+      fileName,
+      fileSize,
+      mimeType,
+      chunkIndex: index + 1,
+      chunkCount: chunkTexts.length,
+      charLength: text.length,
+    },
+  }));
 }
 
-async function embedDB(uploadId: string): Promise<void> {
+async function embedDB(
+  uploadId: string,
+  chunks: ChunkRecord[] = []
+): Promise<EmbeddedChunkRecord[]> {
   await updateKnowledgeBaseJob(uploadId, {
     status: EMBEDDING_PROCESSING_STATUS,
     currentStep: "EMBEDDING",
@@ -187,9 +427,17 @@ async function embedDB(uploadId: string): Promise<void> {
     progress: 75,
     updatedAt: new Date(),
   });
+
+  // TODO: generate embeddings for `chunks` and return chunk + embedding payloads.
+  void chunks;
+
+  return [];
 }
 
-async function vectorStoreDB(uploadId: string): Promise<void> {
+async function vectorStoreDB(
+  uploadId: string,
+  vectors: EmbeddedChunkRecord[] = []
+): Promise<void> {
   await updateKnowledgeBaseJob(uploadId, {
     status: VECTOR_STORE_PROCESSING_STATUS,
     currentStep: "VECTOR_STORE",
@@ -199,7 +447,9 @@ async function vectorStoreDB(uploadId: string): Promise<void> {
 
   await sleep(MOCK_DELAY_MS);
 
-  // TODO: write embedded vectors into the vector store here.
+  // TODO: persist `vectors` into the vector store here.
+  void vectors;
+
   await updateKnowledgeBaseJob(uploadId, {
     status: VECTOR_STORE_SUCCESS_STATUS,
     currentStep: "VECTOR_STORE",
@@ -208,16 +458,16 @@ async function vectorStoreDB(uploadId: string): Promise<void> {
   });
 }
 
-async function runMockKnowledgeBaseWorkflow(uploadId: string): Promise<void> {
+async function runMockKnowledgeBaseWorkflow(
+  uploadId: string,
+  file: unknown = null
+): Promise<void> {
   try {
-    // TODO: read the uploaded document contents here and perform the initial split into text units.
-    await chunkDB(uploadId);
+    const chunks = await chunkDB(uploadId, file);
 
-    // TODO: generate embeddings for each chunk before persisting them anywhere.
-    await embedDB(uploadId);
+    const vectors = await embedDB(uploadId, chunks);
 
-    // TODO: replace this mock vector-store delay with the real persistence step.
-    await vectorStoreDB(uploadId);
+    await vectorStoreDB(uploadId, vectors);
   } catch (error) {
     await updateKnowledgeBaseJob(uploadId, {
       status: "FAILED",
@@ -244,7 +494,7 @@ export async function submitFilesService(file: unknown): Promise<IngestionDoc> {
   await knowledgeBaseCollection.doc(uploadId).set(initialJob);
 
   // TODO: replace this background mock workflow with your real ingestion pipeline or a worker/queue.
-  void runMockKnowledgeBaseWorkflow(uploadId).catch((error) => {
+  void runMockKnowledgeBaseWorkflow(uploadId, file).catch((error) => {
     console.error("Knowledge base workflow failed", {
       uploadId,
       error,

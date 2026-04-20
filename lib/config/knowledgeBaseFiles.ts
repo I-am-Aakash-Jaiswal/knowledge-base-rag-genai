@@ -1,7 +1,7 @@
 export const KB_ALLOWED_FILE_EXTENSIONS = [
   ".pdf",
-  ".doc",
   ".docx",
+  ".xlsx",
   ".txt",
   ".md",
 ] as const;
@@ -17,4 +17,3 @@ export function isAllowedKnowledgeBaseFileName(fileName: string): boolean {
 
   return KB_ALLOWED_FILE_EXTENSIONS.some((ext) => normalized.endsWith(ext));
 }
-
