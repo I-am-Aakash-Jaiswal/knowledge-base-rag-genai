@@ -441,7 +441,9 @@ async function embedDB(
     apiKey: env.GEMINI_API_KEY,
   });
 
-  const pinecone = new Pinecone();
+  const pinecone = new Pinecone({
+    apiKey: env.PINECONE_API_KEY || ''
+  });
 
   const pineconeIndex = pinecone.index(PineconeIndex);
 
