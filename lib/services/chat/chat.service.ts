@@ -14,6 +14,7 @@ export async function chatService(
 
     const { GEMINI_API_KEY, CHAT_LLM_MODEL } = env;
 
+    console.log("include_document_context", Boolean(body.isContextSelected));
 
     const history = body.messageHistory.map((msg) => {
         if (msg.role === "user") return new HumanMessage(msg.content);

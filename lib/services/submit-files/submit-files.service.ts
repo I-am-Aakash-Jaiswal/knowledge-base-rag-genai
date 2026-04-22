@@ -14,6 +14,12 @@ import {
 import type { JobStatus, JobStep } from "@/modules/ingestion/ingestion.type";
 import mammoth from "mammoth";
 import * as XLSX from "xlsx";
+import { env } from "@/lib/config/env";
+import { PineconeIndex } from "@/lib/config/pinecone/pinecone";
+import { Pinecone } from "@pinecone-database/pinecone";
+import { PineconeStore } from "@langchain/pinecone";
+import { GoogleGenerativeAIEmbeddings } from "@langchain/google-genai";
+import { Document } from "@langchain/core/documents";
 
 const knowledgeBaseCollection = firestore.collection(
   FIREBASE_COLLECTIONS.KNOWLEDGE_BASE_JOBS
@@ -419,7 +425,45 @@ async function embedDB(
     updatedAt: new Date(),
   });
 
-  await sleep(MOCK_DELAY_MS);
+  if (chunks.length === 0) {
+    await updateKnowledgeBaseJob(uploadId, {
+      status: EMBEDDING_SUCCESS_STATUS,
+      currentStep: "EMBEDDING",
+      progress: 75,
+      updatedAt: new Date(),
+    });
+
+    return [];
+  }
+
+  const embeddingLLM = new GoogleGenerativeAIEmbeddings({
+    model: env.EMBEDDING_MODEL,
+    apiKey: env.GEMINI_API_KEY,
+  });
+
+  const pinecone = new Pinecone();
+
+  const pineconeIndex = pinecone.index(PineconeIndex);
+
+  for (let i = 0; i < chunks.length; i = i + 100) {
+    const batch = chunks.slice(i, i + 100);
+    const documents = batch.map(
+      (chunk) =>
+        new Document({
+          id: chunk.id,
+          pageContent: chunk.text,
+          metadata: chunk.metadata as Record<string, any>,
+        })
+    );
+
+    if (i > 0) {
+      await new Promise(resolve => setTimeout(resolve, 90000));
+    }
+
+    await PineconeStore.fromDocuments(documents, embeddingLLM, { pineconeIndex });
+
+  }
+
 
   await updateKnowledgeBaseJob(uploadId, {
     status: EMBEDDING_SUCCESS_STATUS,
@@ -427,9 +471,6 @@ async function embedDB(
     progress: 75,
     updatedAt: new Date(),
   });
-
-  // TODO: generate embeddings for `chunks` and return chunk + embedding payloads.
-  void chunks;
 
   return [];
 }
@@ -464,10 +505,11 @@ async function runMockKnowledgeBaseWorkflow(
 ): Promise<void> {
   try {
     const chunks = await chunkDB(uploadId, file);
+    console.log("TOTAL NUMBER OF CHUNKS ---------", chunks)
 
     const vectors = await embedDB(uploadId, chunks);
 
-    await vectorStoreDB(uploadId, vectors);
+    await vectorStoreDB(uploadId, []);
   } catch (error) {
     await updateKnowledgeBaseJob(uploadId, {
       status: "FAILED",

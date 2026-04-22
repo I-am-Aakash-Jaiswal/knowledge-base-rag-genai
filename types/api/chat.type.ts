@@ -2,7 +2,8 @@ import { Message } from "../ui/chat.type"
 
 export type ChatBodyType = {
     messageHistory: Message[],
-    currentMessage: string
+    currentMessage: string,
+    isContextSelected?: boolean
 }
 
 export type ChatResponseType = {

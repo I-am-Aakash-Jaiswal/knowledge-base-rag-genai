@@ -11,6 +11,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import type { ApiResponse } from "@/types/api.wrapper.type";
 import type { ChatBodyType, ChatResponseType } from "@/types/api/chat.type";
 import type { SubmitFilesResponseType } from "@/types/api/submit-files.type";
@@ -111,6 +112,7 @@ export default function ChatPage() {
   const [selectedDocument, setSelectedDocument] = useState<UploadedDoc | null>(null);
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [prompt, setPrompt] = useState("");
+  const [isContextSelected, setIsContextSelected] = useState(true);
   const [isSubmittingKnowledgeBase, setIsSubmittingKnowledgeBase] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submittedJob, setSubmittedJob] = useState<IngestionDoc | null>(null);
@@ -229,6 +231,7 @@ export default function ChatPage() {
       const body: ChatBodyType = {
         currentMessage: trimmedPrompt,
         messageHistory,
+        isContextSelected,
       };
 
       const reply = await fetch("/api/v1/chat", {
@@ -340,6 +343,16 @@ export default function ChatPage() {
                   {getUploadSummary(activeJob, isPolling, Boolean(selectedDocument))}
                 </p>
               </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800/70 bg-slate-950/70 px-4 py-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-slate-100">Include document context</p>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Use your uploaded knowledge base while chatting.
+                </p>
+              </div>
+              <Switch checked={isContextSelected} onCheckedChange={setIsContextSelected} />
             </div>
 
             {(submitError || pollingError || activeJob?.error) && (
