@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, FormEvent, useMemo, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -47,6 +47,42 @@ const JOB_STEP_LABELS: Record<IngestionDoc["currentStep"], string> = {
   EMBEDDING: "Embedding",
   VECTOR_STORE: "Vector store",
 };
+
+function TypingIndicator() {
+  const phrases = useMemo(
+    () => ["Let me cook", "Thinking", "Just a min", "Let me think"],
+    []
+  );
+  const [phraseIndex, setPhraseIndex] = useState(0);
+  const [dotCount, setDotCount] = useState(1);
+
+  useEffect(() => {
+    const dotsTimer = window.setInterval(() => {
+      setDotCount((count) => (count % 3) + 1);
+    }, 420);
+
+    const phraseTimer = window.setInterval(() => {
+      setPhraseIndex((index) => (index + 1) % phrases.length);
+    }, 3200);
+
+    return () => {
+      window.clearInterval(dotsTimer);
+      window.clearInterval(phraseTimer);
+    };
+  }, [phrases.length]);
+
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span>{phrases[phraseIndex]}</span>
+      <span
+        className="min-w-[1.5rem] text-slate-300"
+        aria-label="Assistant is typing"
+      >
+        {".".repeat(dotCount)}
+      </span>
+    </span>
+  );
+}
 
 function getClientId(): string {
   if (
@@ -109,11 +145,13 @@ function getUploadSummary(
 
 export default function ChatPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
   const [selectedDocument, setSelectedDocument] = useState<UploadedDoc | null>(null);
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [prompt, setPrompt] = useState("");
   const [isContextSelected, setIsContextSelected] = useState(true);
   const [isSubmittingKnowledgeBase, setIsSubmittingKnowledgeBase] = useState(false);
+  const [pendingAssistantCount, setPendingAssistantCount] = useState(0);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submittedJob, setSubmittedJob] = useState<IngestionDoc | null>(null);
   const [activeUploadId, setActiveUploadId] = useState<string | null>(null);
@@ -130,6 +168,10 @@ export default function ChatPage() {
     prompt,
     isSubmittingKnowledgeBase,
   ]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, pendingAssistantCount]);
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -226,6 +268,7 @@ export default function ChatPage() {
 
     const messageHistory = messages;
     setMessages((prev) => [...prev, userMessage]);
+    setPendingAssistantCount((count) => count + 1);
 
     try {
       const body: ChatBodyType = {
@@ -253,7 +296,7 @@ export default function ChatPage() {
         setMessages((prev) => [...prev, assistantMessage]);
       }
     } finally {
-      // no-op
+      setPendingAssistantCount((count) => Math.max(0, count - 1));
     }
   }
 
@@ -420,6 +463,14 @@ export default function ChatPage() {
                   </div>
                 );
               })}
+
+              {pendingAssistantCount > 0 && (
+                <div className="mr-auto max-w-[90%] rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 text-sm leading-6 text-slate-100">
+                  <TypingIndicator />
+                </div>
+              )}
+
+              <div ref={chatEndRef} />
             </div>
 
             <div className="sticky bottom-0 border-t border-slate-800/80 bg-slate-950/80 p-4 backdrop-blur">
