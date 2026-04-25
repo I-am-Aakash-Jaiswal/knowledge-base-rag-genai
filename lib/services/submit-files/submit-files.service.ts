@@ -507,7 +507,7 @@ async function runMockKnowledgeBaseWorkflow(
 ): Promise<void> {
   try {
     const chunks = await chunkDB(uploadId, file);
-    console.log("TOTAL NUMBER OF CHUNKS ---------", chunks)
+    console.log("TOTAL NUMBER OF CHUNKS ---------", chunks?.length)
 
     const vectors = await embedDB(uploadId, chunks);
 

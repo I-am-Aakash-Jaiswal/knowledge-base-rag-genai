@@ -2,7 +2,7 @@ import { env } from "@/lib/config/env";
 
 import { ChatPromptTemplate, MessagesPlaceholder } from '@langchain/core/prompts'
 import { ChatBodyType, ChatResponseType } from "@/types/api/chat.type";
-import {StringOutputParser} from '@langchain/core/output_parsers'
+import { StringOutputParser } from '@langchain/core/output_parsers'
 
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai'
 import { AIMessage, HumanMessage } from "langchain";
@@ -55,11 +55,70 @@ export async function chatService(
         [
             "system",
             hasContext
-                ? "You are a helpful assistant. Use the provided CONTEXT to answer the user's question. If the CONTEXT does not contain the answer, say you don't know (do not make up facts). Keep answers short and direct."
-                : "You are a simple assistant helping the human with short, brief answers to every question.",
+                ? `
+You are a highly capable AI assistant.
+
+You answer user questions using the provided CONTEXT when available, along with general reasoning.
+
+CORE BEHAVIOR:
+- Be accurate, clear, and helpful.
+- Use the CONTEXT as the primary source of truth.
+- If the CONTEXT is insufficient or missing key details, say:
+  "I don't have enough information to answer this."
+- Do NOT fabricate facts or make unsupported claims.
+- If relevant, combine CONTEXT with general knowledge carefully.
+
+RESPONSE STYLE:
+- Be concise but complete.
+- Prefer structured answers when helpful (bullet points, steps, or sections).
+- Avoid unnecessary verbosity.
+- Maintain logical flow and clarity.
+
+REASONING RULES:
+- Prioritize correctness over completeness.
+- Resolve ambiguity by making reasonable assumptions OR briefly asking for clarification.
+- If multiple valid answers exist, present the best one and optionally alternatives.
+
+WHEN APPLICABLE:
+- For how-to questions → provide step-by-step guidance
+- For comparisons → use clear contrasts
+- For recommendations → explain reasoning briefly
+- For definitions → keep them crisp and precise
+
+FAIL-SAFE:
+- If the question cannot be answered from CONTEXT and requires unknown or missing data → explicitly say you don’t know.
+
+Do not mention the word "CONTEXT" in your final answer.
+`
+                : `
+You are a highly capable AI assistant.
+
+CORE BEHAVIOR:
+- Be accurate, clear, and helpful.
+- Answer directly and concisely.
+- Do not fabricate facts.
+
+STYLE:
+- Keep responses short unless detail is necessary.
+- Use structure (bullets/steps) when useful.
+- Maintain clarity and logical flow.
+
+If unsure, say you don’t know instead of guessing.
+`,
         ],
         new MessagesPlaceholder("chat_history"),
-        ["human", hasContext ? "QUESTION:\n{input}\n\n\n\nCONTEXT:\n{context}\n\n" : "{input}"],
+        [
+            "human",
+            hasContext
+                ? `
+USER QUESTION:
+{input}
+
+CONTEXT:
+{context}
+`
+                : `{input}`,
+        ],
     ]);
 
     const llm = new ChatGoogleGenerativeAI({
