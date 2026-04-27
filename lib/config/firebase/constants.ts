@@ -1,0 +1,11 @@
+export const FIREBASE_COLLECTIONS = {
+  KNOWLEDGE_BASE_JOBS: "knowledgeBaseJobs",
+} as const;
+
+export const KNOWLEDGE_BASE_UPLOAD_POLL_INTERVAL_MS = 5000;
+
+export const MOCK_INGESTION_STAGE_DELAYS_MS = {
+  CHUNKING: 5000,
+  EMBEDDING: 10000,
+  VECTOR_STORE: 5000,
+} as const;

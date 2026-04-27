@@ -17,6 +17,9 @@
 /.next/
 /out/
 
+# local knowledge-base uploads (dev only)
+.kb_uploads/
+
 # production
 /build
 

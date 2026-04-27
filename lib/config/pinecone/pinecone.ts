@@ -1,0 +1,1 @@
+export const PineconeIndex = 'knowledge-base-docs';
