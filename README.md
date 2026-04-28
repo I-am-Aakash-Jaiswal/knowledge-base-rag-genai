@@ -1,5 +1,7 @@
 # 🧠 Context-Grounded RAG Pipeline for Conversational AI
 
+# This project is live on : [text](https://contextual-rag-genai.vercel.app/)
+
 A production-style **Retrieval-Augmented Generation (RAG)** system built with **LangChain + Next.js (monorepo)** that demonstrates:
 
 > ⚡ LLMs can answer questions they were never trained on — when grounded with the right knowledge base.
