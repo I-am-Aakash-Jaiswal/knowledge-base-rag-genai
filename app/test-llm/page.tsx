@@ -57,6 +57,7 @@ function LoadingDots() {
 export default function TestLlmPage() {
   const [formState, setFormState] = useState<TryOnFormState>(initialFormState);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [uploadedImageUrl, setUploadedImageUrl] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -88,6 +89,7 @@ export default function TestLlmPage() {
       ...current,
       productImageUrl: event.target.value,
     }));
+    setUploadedImageUrl(null);
     setErrorMessage(null);
     setSuccessMessage(null);
   }
@@ -99,6 +101,7 @@ export default function TestLlmPage() {
       ...current,
       fullBodyImage: file,
     }));
+    setUploadedImageUrl(null);
     setErrorMessage(null);
     setSuccessMessage(null);
     event.target.value = "";
@@ -131,9 +134,8 @@ export default function TestLlmPage() {
         throw new Error(payload.message || "Try-on request failed.");
       }
 
-      setSuccessMessage(
-        payload.data?.message || "Dummy try-on request completed successfully."
-      );
+      setUploadedImageUrl(payload.data?.uploadedImageUrl ?? null);
+      setSuccessMessage("Your try-on image is ready.");
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "Something went wrong."
@@ -157,7 +159,7 @@ export default function TestLlmPage() {
               </CardTitle>
               <CardDescription className="mt-2 max-w-2xl text-slate-300">
                 Paste any public product image URL, upload a full-body photo, and
-                submit a dummy request so we can wire the real try-on backend later.
+                generate a try-on preview in seconds.
               </CardDescription>
             </CardHeader>
 
@@ -180,7 +182,7 @@ export default function TestLlmPage() {
                     className="h-12 border-slate-700 bg-slate-900/80"
                   />
                   <p className="text-sm text-slate-400">
-                    Use any public image URL from a website for testing.
+                    Use a public product image URL to generate the try-on result.
                   </p>
                 </div>
 
@@ -193,8 +195,8 @@ export default function TestLlmPage() {
                       Upload your full body picture
                     </label>
                     <p className="mt-1 text-sm text-slate-400">
-                      Pick an image from your gallery. The input is frozen while the
-                      request is running.
+                      Pick a clear full-body photo. Inputs stay locked while your
+                      try-on is being generated.
                     </p>
                   </div>
 
@@ -228,7 +230,7 @@ export default function TestLlmPage() {
                 {previewUrl ? (
                   <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
                     <p className="mb-3 text-sm font-medium text-slate-200">
-                      Uploaded full-body preview
+                      Source photo preview
                     </p>
                     <img
                       src={previewUrl}
@@ -262,14 +264,14 @@ export default function TestLlmPage() {
                         <LoadingDots />
                       </>
                     ) : (
-                      "Submit try-on test"
+                      "Generate try-on"
                     )}
                   </Button>
 
                   <p className="text-sm text-slate-400">
                     {isSubmitting
-                      ? "Inputs are locked until the try ons are received"
-                      : "Submit will create your try-on"}
+                      ? "Generating your try-on preview."
+                      : "Submit to generate your try-on image."}
                   </p>
                 </div>
               </form>
@@ -281,10 +283,10 @@ export default function TestLlmPage() {
           <Card className="sticky top-8 border-slate-800/90 bg-slate-950/80">
             <CardHeader>
               <CardTitle className="text-2xl text-white">
-                Your try on image
+                Your try-on image
               </CardTitle>
               <CardDescription className="text-slate-400">
-                Placeholder area for the generated result you will connect later.
+                Your generated try-on result will appear here.
               </CardDescription>
             </CardHeader>
 
@@ -294,23 +296,33 @@ export default function TestLlmPage() {
                   Result
                 </div>
                 <h2 className="text-xl font-semibold text-white">
-                  Try-on output will appear here
+                  {uploadedImageUrl ? "Try-on result ready" : "Try-on output will appear here"}
                 </h2>
                 <p className="mt-3 max-w-xs text-sm leading-6 text-slate-400">
-                  Once you integrate the actual backend image generation, replace
-                  this placeholder with the returned try-on image preview.
+                  {uploadedImageUrl
+                    ? "Your generated preview has been returned and is ready to review."
+                    : "Your generated try-on preview will appear here after processing."}
                 </p>
                 <div className="mt-8 grid w-full gap-3 text-left">
                   {isSubmitting ? (
                     <div className="rounded-2xl border border-cyan-900/60 bg-cyan-950/20 p-4">
                       <p className="text-sm font-medium text-cyan-100">
-                        Preparing dummy response <LoadingDots />
+                        Generating try-on preview <LoadingDots />
                       </p>
                       <div className="mt-4 space-y-3">
                         <div className="h-4 animate-pulse rounded bg-slate-800" />
                         <div className="h-4 animate-pulse rounded bg-slate-800/80" />
                         <div className="h-32 animate-pulse rounded-2xl bg-slate-900" />
                       </div>
+                    </div>
+                  ) : null}
+                  {uploadedImageUrl ? (
+                    <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/70 p-3">
+                      <img
+                        src={uploadedImageUrl}
+                        alt="Generated try-on result"
+                        className="max-h-80 w-full rounded-xl object-contain"
+                      />
                     </div>
                   ) : null}
                   <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 text-sm text-slate-300">
@@ -326,12 +338,12 @@ export default function TestLlmPage() {
                     </span>
                   </div>
                   <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 text-sm text-slate-300">
-                    Backend result status:{" "}
+                    Try-on result status:{" "}
                     <span className="text-slate-100">
                       {isSubmitting
                         ? "Processing"
                         : successMessage
-                          ? "Ready for integration"
+                          ? "Ready"
                           : "Idle"}
                     </span>
                   </div>

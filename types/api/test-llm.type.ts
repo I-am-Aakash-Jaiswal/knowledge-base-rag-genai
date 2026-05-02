@@ -8,4 +8,5 @@ export type TestLlmResponseType = {
   message: string;
   productImageUrl: string;
   fileName: string;
+  uploadedImageUrl: string;
 };

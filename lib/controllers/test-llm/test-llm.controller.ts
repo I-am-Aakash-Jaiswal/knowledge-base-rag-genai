@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { testLlmService } from "@/lib/services";
+import { testLlmService } from "@/lib/services/test-llm/test-llm.service";
 import { errorResponse, successResponse } from "@/lib/utils/api/apiResponse.util";
 import type { TestLlmResponseType } from "@/types/api/test-llm.type";
 import type { ApiResponse } from "@/types/api.wrapper.type";
@@ -34,7 +34,12 @@ export async function testLlmController(
 
     return Response.json(response);
   } catch (error) {
-    return Response.json(errorResponse("Test LLM request failed", error), {
+    console.error("testLlmController failed:", error);
+
+    const errorMessage =
+      error instanceof Error ? error.message : "Unknown test LLM error";
+
+    return Response.json(errorResponse(`Test LLM request failed: ${errorMessage}`), {
       status: 500,
     });
   }
